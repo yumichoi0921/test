@@ -25,3 +25,18 @@
 | 참고 | 저장소 상태 | 리뷰 시점에 `fixed-2` 태그가 없고 3개 파일이 커밋 전이었다 | 커밋 후 `fixed-2` 태그를 단다 |
 
 직접 확인하지 못함(추측): 서버를 띄워 화면을 눈으로 보지는 않았다. 화면 값은 `check.py` 측정 출력으로만 확인했다.
+
+---
+
+# 두 번째 리뷰 (code-review · 범위 baseline-2..fixed-2)
+
+**결론: 필수 수정 없음.** 앱 파일 3개 변경은 스펙(P1~P4 · 제약 1~4)과 CLAUDE.md 규칙에 맞는다.
+
+필수 수정: 없음
+
+| 구분 | 파일:줄 | 문제 | 고칠 방법 |
+|---|---|---|---|
+| 참고 | `catalog/shop_views.py:63, 82` | 장바구니 · 주문이 `member_price`를 직접 부른다. 설정에 없는 등급이 세션에 있으면 `KeyError`가 난다(예전엔 정가 처리). 세션 등급은 `TIERS`로 걸러서 지금은 `basic` · `gold`만 들어가 실제 경로는 못 찾았다(추측) | 지금은 불필요. 등급을 늘리면 `MEMBER_DISCOUNT_RATES`와 `TIERS`를 함께 바꾼다 |
+| 참고 | `catalog/templatetags/member.py:14-32` | `discount_rate_tag`가 `discount_rate`를 그대로 부르는 래퍼(Middle Man 가능). 템플릿 태그 등록에 필요하고 설정 참조 1곳 구조는 지켜진다 | 그대로 둔다. docstring에 래퍼라고 적어도 된다 |
+| 참고 | `catalog/shop_views.py:7` | 뷰가 `templatetags` 모듈을 import한다(층이 어색). 원인 분석 추천안의 방식이다 | 다음에 손볼 때 `catalog/pricing.py` 같은 일반 모듈로 옮긴다. 이번엔 수정 파일 범위 밖 |
+| 참고 | `templates/partials/header_extra.html:11` | `{% load member %}`가 파일 중간에 있다(스타일) | 파일 맨 위로 옮긴다 |
