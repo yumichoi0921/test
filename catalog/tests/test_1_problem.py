@@ -29,14 +29,16 @@ class ListQueryCountTest(TestCase):
         many = self.query_count()
         return few, many
 
-    # 목록을 여는 쿼리 수가 상품 수와 무관하다
+    # 기능: 목록을 여는 쿼리 수가 상품 수와 무관하다 (G1) · F-CATALOG-008 · T-CATALOG-008-REG-001
+    # 경우: 상품 5개 → 20개를 더해 25개 → 목록을 여는 쿼리 수가 같다(증가 0)
     def test_g1_query_count_does_not_grow_with_products(self):
         few, many = self.counts()
         self.assertEqual(
             few, many, f"상품 5개 → 쿼리 {few}개, 상품 25개 → 쿼리 {many}개({many - few}개 증가)"
         )
 
-    # 목록을 여는 쿼리 수가 상품 수와 무관하다
+    # 기능: 목록을 여는 쿼리 수가 상품 수와 무관하다 (G1) · F-CATALOG-008 · T-CATALOG-008-REG-002
+    # 경우: 상품 5개 · 25개 → 목록을 여는 쿼리가 8개 이하
     def test_g1_query_count_at_most_eight(self):
         few, many = self.counts()
         self.assertLessEqual(

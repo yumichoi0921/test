@@ -31,7 +31,8 @@ class ListScreenTestCase(TestCase):
 
 
 class ProductListFeaturesTest(ListScreenTestCase):
-    # 판매 중인 상품만 목록에 보인다
+    # 기능: 판매 중인 상품만 목록에 보인다 (R1) · F-CATALOG-001 · T-CATALOG-001-FUNC-001
+    # 경우: 판매 중 3개 + 판매 중지 1개 → 3줄, 판매 중지 상품명은 없다(목록 · 종류 필터 화면 모두)
     def test_r1_only_active_products_listed(self):
         cake = make_category("케이크", "cake", 1)
         for name in ["호두 롤", "녹차 롤", "버터 롤"]:
@@ -43,7 +44,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
                 self.assertCountEqual(shown, ["녹차 롤", "버터 롤", "호두 롤"], f"{url}: 판매 중 3개 + 중지 1개 → {len(shown)}줄 {shown}")
                 self.assertNotIn("단종 롤", shown)
 
-    # 종류 순서대로, 같은 종류 안에서는 상품명 가나다순으로 나열한다
+    # 기능: 종류 순서대로, 같은 종류 안에서는 상품명 가나다순으로 나열한다 (R2) · F-CATALOG-002 · T-CATALOG-002-FUNC-001
+    # 경우: 케이크 호두 롤 · 녹차 롤 + 식빵 우유 식빵 · 가래떡 식빵 → 녹차 롤, 호두 롤, 가래떡 식빵, 우유 식빵(종류 필터도 종류 안 이름순)
     def test_r2_category_order_then_name_order(self):
         bread = make_category("식빵", "bread", 2)  # 순서가 나중인 종류를 먼저 만든다
         cake = make_category("케이크", "cake", 1)
@@ -55,7 +57,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
         self.assertEqual(names(self.rows("/products/?category=bread")), ["가래떡 식빵", "우유 식빵"])
         self.assertEqual(names(self.rows("/products/?category=cake")), ["녹차 롤", "호두 롤"])
 
-    # 주요 재료는 가나다순 3개까지 보이고, 더 있으면 「외 N개」로 줄인다
+    # 기능: 주요 재료는 가나다순 3개까지 보이고, 더 있으면 「외 N개」로 줄인다 (R3) · F-CATALOG-003 · T-CATALOG-003-FUNC-001
+    # 경우: 재료 5개 → 「달걀, 밀가루, 버터 외 2개」 · 4개 → 「밀가루, 버터, 설탕 외 1개」 · 3개 → 「밀가루, 버터, 호두」
     def test_r3_ingredients_sorted_up_to_three(self):
         cake = make_category("케이크", "cake", 1)
         # 재료를 가나다 순서가 아니게 넣는다(넣은 순서로 읽는 실수를 잡으려는 것)
@@ -67,7 +70,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
         self.assertEqual(rows["재료 넷"]["ingredients"], "밀가루, 버터, 설탕 외 1개")
         self.assertEqual(rows["재료 셋"]["ingredients"], "밀가루, 버터, 호두")
 
-    # 재고는 영업 중인 매장만 더하고, 0이면 「품절」로 보인다
+    # 기능: 재고는 영업 중인 매장만 더하고, 0이면 「품절」로 보인다 (R4) · F-CATALOG-004 · T-CATALOG-004-FUNC-001
+    # 경우: 영업 3·4 + 휴업 10 → 「7개」 · 영업 0 + 휴업 5 → 「품절」 · 영업 1 → 「1개」 · 재고 행 없음 → 「품절」
     def test_r4_stock_open_stores_only_and_soldout(self):
         cake = make_category("케이크", "cake", 1)
         main, gangnam = make_store("본점"), make_store("강남점")
@@ -82,7 +86,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
         self.assertEqual(rows["한 개 상품"]["stock"], "1개")
         self.assertEqual(rows["재고 없는 상품"]["stock"], "품절")
 
-    # 별점은 숨김 리뷰를 뺀 평균과 리뷰 수로 보이고, 없으면 「리뷰 없음」이다
+    # 기능: 별점은 숨김 리뷰를 뺀 평균과 리뷰 수로 보이고, 없으면 「리뷰 없음」이다 (R5) · F-CATALOG-005 · T-CATALOG-005-FUNC-001
+    # 경우: 보이는 4·4·5·4 + 숨김 1 → 「4.3 (4)」 · 4 19개 + 5 6개 → 「4.2 (25)」 · 4·4 → 「4.0 (2)」 · 리뷰 없음 · 숨김만 → 「리뷰 없음」
     def test_r5_rating_hidden_excluded_and_rounding(self):
         cake = make_category("케이크", "cake", 1)
         make_product("반올림 올림", cake, reviews=[4, 4, 5, 4, (1, True)])  # 17 ÷ 4 = 4.25
@@ -97,7 +102,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
         self.assertEqual(rows["리뷰 없음 상품"]["rating"], "리뷰 없음")
         self.assertEqual(rows["숨김만 상품"]["rating"], "리뷰 없음")
 
-    # 별점은 숨김 리뷰를 뺀 평균과 리뷰 수로 보이고, 없으면 「리뷰 없음」이다 (상품 상세 화면)
+    # 기능: 별점은 숨김 리뷰를 뺀 평균과 리뷰 수로 보이고, 없으면 「리뷰 없음」이다 (R5) · F-CATALOG-005 · T-CATALOG-005-FUNC-002
+    # 경우: 상세 화면: 보이는 4·4·5·4 + 숨김 1 → 「4.3 (4)」 · 리뷰 없음 → 「리뷰 없음」 · 숨김만 → 「리뷰 없음」
     def test_r5_detail_rating_same_as_list(self):
         cake = make_category("케이크", "cake", 1)
         up = make_product("반올림 올림", cake, reviews=[4, 4, 5, 4, (1, True)])
@@ -107,7 +113,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
         self.assertEqual(self.detail_rating(none), "리뷰 없음")
         self.assertEqual(self.detail_rating(hidden), "리뷰 없음")
 
-    # 상품명을 누르면 그 상품의 상세 화면으로 간다
+    # 기능: 상품명을 누르면 그 상품의 상세 화면으로 간다 (R6) · F-CATALOG-006 · T-CATALOG-006-FUNC-001
+    # 경우: slug cake-001 호두 롤 · cake-002 녹차 롤 → 링크 /products/cake-001/ · /products/cake-002/, 열면 그 상품 상세
     def test_r6_name_links_to_detail(self):
         cake = make_category("케이크", "cake", 1)
         make_product("호두 롤", cake, slug="cake-001")
@@ -120,7 +127,8 @@ class ProductListFeaturesTest(ListScreenTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertContains(response, f'<h1 id="product-name">{name}</h1>', html=True)
 
-    # 재고 · 리뷰를 바꾸면 다음 요청에 바로 보인다
+    # 기능: 재고 · 리뷰를 바꾸면 다음 요청에 바로 보인다 (R7) · F-CATALOG-007 · T-CATALOG-007-FUNC-001
+    # 경우: 본점 3 + 강남점 4 → 「7개」, 본점 3 → 8 → 「12개」, 강남점 휴업 → 「8개」, 별점 5 리뷰 추가 → 「4.4 (5)」, 그 리뷰 숨김 → 「4.3 (4)」
     def test_r7_changes_visible_on_next_request(self):
         cake = make_category("케이크", "cake", 1)
         main, gangnam = make_store("본점"), make_store("강남점")
