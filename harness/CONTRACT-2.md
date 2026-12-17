@@ -31,12 +31,12 @@
 
 「함께 영향받는 화면」 = 바꿀 코드를 함께 쓰는 다른 화면이다(예: 문제 1에서는 상품 상세의 별점 · 홈의 종류 메뉴).
 
-- 원인:
-- 추천 방법과 이유:
-- 수정 파일(이 파일만 수정 스킬이 고친다 — 경로만):
-- 건드리지 않을 파일:
-- 함께 영향받는 화면:
-- 영향 요약(한 문장 — 기능마다의 근거는 아래 「영향 범위」 표):
+- 원인: 회원가 계산이 네 곳에 따로 적혀 있고 그중 장바구니만 계산이 다르다. 장바구니(`catalog/shop_views.py:70`)는 `정가 × 0.9`를 `Decimal(...).quantize(Decimal("1E1"), ROUND_HALF_UP)`로 **반올림**해 4,350 × 0.9 = 3,915 → 3,920원이 되고, 상세(`catalog/shop_views.py:18-19`)와 주문(`catalog/shop_views.py:92`)은 10원 미만을 **버려** 3,910원이 된다(주문은 `int(...) // 10 * 10`). 할인율도 장바구니(`:70`) · 주문(`:92`) · 헤더 배너(`templates/partials/header_extra.html:11`)에 0.9와 「10%」로 박혀 있어 설정(`MEMBER_DISCOUNT_RATES`)을 바꿔도 따라가지 않는다.
+- 추천 방법과 이유: 회원가 계산을 `catalog/templatetags/member.py`의 `member_price` 한 곳으로 모으고, 상세 · 장바구니 · 주문 뷰가 이 함수를 부른다. 배너는 같은 파일에 `simple_tag`를 두고 `header_extra.html`이 그 값을 쓴다. 설정(`settings.MEMBER_DISCOUNT_RATES`)을 읽는 줄은 `member.py`에 하나만 둔다(할인율을 돌려주는 작은 함수). `member_price` 필터와 배너 태그가 그 함수를 부르고, 상세 · 장바구니 · 주문 뷰는 설정을 직접 읽지 않고 `member_price`를 부른다(`shop_views.py:17`의 직접 읽기는 없앤다). 그래야 재현 G2(설정 참조 1곳 · 하드코딩 0곳)를 지킨다 — 검사 도구는 `catalog/`와 `templates/`에서 그 설정 이름이 나오는 줄을 센다(`harness/problems/p2_member_price.py`). 바꾸는 파일이 3개로 가장 적고(새 모듈 · 컨텍스트 프로세서 쓰는 방법은 5개), 목록 · 상세에 이미 맞는 계산(P2)을 그대로 쓰므로 화면 값이 그대로다(제약 2 · 4). 설정값(10)은 건드리지 않는다(제약 3).
+- 수정 파일(이 파일만 수정 스킬이 고친다 — 경로만): catalog/shop_views.py · catalog/templatetags/member.py · templates/partials/header_extra.html
+- 건드리지 않을 파일: bakery/settings.py · catalog/context_processors.py · catalog/urls.py · catalog/models.py · catalog/views.py · templates/base.html · templates/catalog/ 아래 모든 템플릿 · reservations/ 전체 · 테스트 · harness/ · docs/
+- 함께 영향받는 화면: 상품 목록의 골드 회원가 칸(`member_price` 필터를 같이 씀) · 상품 상세의 회원가 · 장바구니 단가 · 줄 금액 · 합계 · 주문 완료 금액 · 모든 화면 머리글의 골드 배너(`header_extra.html`을 모든 화면이 include)
+- 영향 요약(한 문장 — 기능마다의 근거는 아래 「영향 범위」 표): 파일 3개를 바꾸면 상품 목록 · 상세 · 장바구니 · 주문 완료의 골드 회원가와 모든 화면 머리글의 할인율 배너가 영향을 받는다.
 - 자세한 분석: `notes/analysis-2.md`
 
 ## 지킬 기능 (회귀 테스트: 고치기 전후 모두 통과)
@@ -71,7 +71,13 @@
 
 | 바꿀 코드 (파일:함수) | 영향을 받는 기능 (어느 화면의 무엇) | 근거 (쓰는 곳 파일:줄) | 실행하는 테스트 |
 |---|---|---|---|
-| | | | |
+| `catalog/shop_views.py:cart_view` | 장바구니의 단가 · 줄 금액 · 합계(C1 · P3). 일반 등급 정가(P1)와 골드 회원가(P2)도 같은 줄에서 정해진다 | `catalog/urls.py:12` · `templates/catalog/cart.html:13` · `:15` · `:20` | |
+| `catalog/shop_views.py:order_create` | 주문 완료 화면의 단가 · 줄 금액 · 주문 금액과 저장되는 주문 금액(P2 · P3). 일반 등급 정가(P1) | `catalog/urls.py:15` · `:16` · `templates/catalog/order_complete.html:12` · `:14` · `:19` | |
+| `catalog/shop_views.py:product_detail` | 상품 상세의 정가와 골드 회원가(P1 · P2). 상세는 상품 정보 · 재고 · 리뷰도 한 뷰에서 보여 줌(상품 목록 기능, 이번에 바꾸지 않는 부분) | `catalog/urls.py:10` · `templates/catalog/product_detail.html:9` | |
+| `catalog/templatetags/member.py:member_price` | 상품 목록의 골드 회원가 칸(P1 · P2). 상세 · 장바구니 · 주문이 이 함수를 쓰게 되면 그 화면의 회원가도 같이 영향받는다 | `templates/catalog/product_list.html:2` · `:22`(`{% load member %}` · 필터 호출) | |
+| `templates/partials/header_extra.html`(배너 줄) | 모든 화면 머리글의 「골드 회원 N% 할인」 배너(P4). 같은 파일의 회원 등급 선택(적용 버튼)도 같은 화면에 있지만 바꾸지 않는다 | `templates/base.html:57`이 include → `templates/base.html`을 확장하는 모든 화면(목록 · 상세 · 장바구니 · 주문 완료 · 홈 · 픽업 예약) | |
+
+- 위 기능은 모두 「지킬 기능」 표(P1~P4) 또는 재현 테스트(C1)에 있다. 「새 기능」은 없다. 다만 `notes/keep-2.md`에는 P1 하나만 있고 P2 · P3 · P4(★) · 목록의 골드 회원가 칸 · 주문 저장 금액이 아직 없다 — 3단계에서 더한다.
 
 ## 비교표 — 규칙으로 계산한 값과 지금 코드가 낸 값 (3단계에 테스트를 돌린 뒤 Claude가 채운다)
 

@@ -34,12 +34,12 @@
 
 「함께 영향받는 화면」 = 바꿀 코드를 함께 쓰는 다른 화면이다(예: 문제 1에서는 상품 상세의 별점 · 홈의 종류 메뉴).
 
-- 원인:
-- 추천 방법과 이유:
-- 수정 파일(이 파일만 수정 스킬이 고친다 — 경로만):
-- 건드리지 않을 파일:
-- 함께 영향받는 화면:
-- 영향 요약(한 문장 — 기능마다의 근거는 아래 「영향 범위」 표):
+- 원인: 서로 다른 두 원인이다(같은 함수 `reservation_new`의 다른 두 줄). (1) 휴무 요일 판정(`reservations/views.py:51`)이 요일 번호를 `strftime("%w")`(0=일요일 … 6=토요일)로 구해 `closed_weekday`(0=월요일 … 6=일요일, `reservations/models.py:14`)와 비교한다 — 번호 체계가 달라 월요일(%w=1)은 통과하고 일요일(%w=0)이 휴무로 걸린다. 안내 문구는 `WEEKDAYS[closed_weekday]`(`views.py:52`)라 「월요일」로 나온다. (2) 하루 한도 합계(`reservations/views.py:66`)가 `pickup_at=pickup_at`(정확히 같은 일시)로 모아서, 같은 날 다른 시각의 예약은 더하지 않는다.
+- 추천 방법과 이유: `views.py` 한 파일 안에서 두 줄만 고친다. (1) 요일은 날짜 객체의 `pickup_date.weekday()`(0=월요일)로 비교한다 — 저장 규칙과 같은 번호 체계다. (2) 합계는 서울 시각 기준 그날 00:00 이상 다음날 00:00 미만의 `pickup_at` 범위로 모은다(`reservations/status.py:25`가 쓰는 「서울 시각 날짜」와 같은 기준). 모델 · 설정 · 시드 값을 바꾸는 방법(휴무 요일을 %w 체계로 다시 저장 등)은 제약 3(숫자 그대로)과 시드를 건드려야 해서 제외했다.
+- 수정 파일(이 파일만 수정 스킬이 고친다 — 경로만): reservations/views.py
+- 건드리지 않을 파일: reservations/models.py · reservations/status.py · reservations/seeding.py · reservations/urls.py · bakery/settings.py · templates/reservations/new.html · templates/reservations/done.html · templates/reservations/_status.html
+- 함께 영향받는 화면: 같은 함수가 처리하는 픽업 예약 화면(`/reservations/new/`)의 접수 · 거절 안내 · 완료 화면과, 저장된 예약을 읽는 「예약 현황」 표(`reservations/status.py`, 새 코드는 아니지만 이제 월요일 예약이 쌓이지 않고 한도 초과 행이 생기지 않는다).
+- 영향 요약(한 문장 — 기능마다의 근거는 아래 「영향 범위」 표): 파일 1개(`reservations/views.py`)를 바꾸면 픽업 예약 화면의 휴무 요일 판정과 하루 한도 판정이 영향을 받고, 같은 규칙 사슬의 다른 규칙(수량 · 날짜 범위 · 영업시간 · 2시간 · 안내 우선순위)과 저장 · 알림은 그대로여야 한다.
 - 자세한 분석: `notes/analysis-3.md`
 
 ## 지킬 기능 (회귀 테스트: 고치기 전후 모두 통과)
@@ -77,7 +77,12 @@
 
 | 바꿀 코드 (파일:함수) | 영향을 받는 기능 (어느 화면의 무엇) | 근거 (쓰는 곳 파일:줄) | 실행하는 테스트 |
 |---|---|---|---|
-| | | | |
+| `reservations/views.py:reservation_new` (휴무 요일 비교) | 픽업 예약 화면에서 휴무 요일은 거절하고 휴무가 아닌 요일은 받는 부분(C1) | `reservations/views.py:51-52` · 쓰는 화면은 `reservations/urls.py:8`의 `/reservations/new/` 하나(`templates/partials/nav_extra.html:2`의 메뉴가 연다) | |
+| `reservations/views.py:reservation_new` (하루 한도 합계) | 픽업 예약 화면에서 같은 날 예약 합계가 하루 한도를 넘으면 남은 수량을 안내하고 거절하는 부분(RP6 · C2) | `reservations/views.py:63-70` | |
+| `reservations/views.py:reservation_new` (규칙을 확인하는 순서) | 여러 규칙을 함께 어기면 우선순위가 가장 높은 안내 하나만 보이는 부분(PRIO) — 휴무(RP1)가 날짜 범위와 영업시간 사이에 걸려 있다 | `reservations/views.py:47-70`(수량 → 날짜 범위 → 휴무 → 영업시간 → 2시간 → 한도) | |
+| `reservations/views.py:reservation_new` (같은 사슬의 다른 규칙) | 영업시간 · 2시간 뒤 · 7일 이내 · 1~10개 규칙(RP2 · RP3 · RP4 · RP5) — 한도 · 휴무 줄은 바꾸지만 이 줄들은 바뀌지 않아야 한다 | `reservations/views.py:47-61` | |
+| `reservations/views.py:reservation_new` (저장과 알림) | 규칙을 지킨 예약은 받고 예약 1건과 매장 알림 1건을 저장하며, 거절하면 아무것도 저장하지 않는 부분(OK) | `reservations/views.py:72-84` | |
+| `reservations/views.py:reservation_new` (저장되는 예약) | 같은 화면 아래 「예약 현황」 표 — 저장된 예약을 읽기만 하므로 코드는 그대로지만 월요일 예약 · 한도 초과 예약이 더는 쌓이지 않아 행의 합계가 달라진다(새 기능) | `reservations/status.py:21-39` · `templates/reservations/_status.html` include(`templates/reservations/new.html:23` · `done.html:11`) | |
 
 ## 비교표 — 규칙으로 계산한 값과 지금 코드가 낸 값 (3단계에 테스트를 돌린 뒤 Claude가 채운다)
 
